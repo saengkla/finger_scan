@@ -1,0 +1,33 @@
+services:
+  app:
+    build: .
+    container_name: attendance-report
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TZ: Asia/Bangkok
+      PORT: 3000
+    ports:
+      - "${APP_PORT:-3000}:3000"
+
+  # ฐานข้อมูลทดสอบ (พร้อมข้อมูลตัวอย่าง) เปิดใช้เฉพาะเมื่อสั่ง: docker compose --profile dev up -d --build
+  db:
+    image: mariadb:10.11
+    profiles: ["dev"]
+    container_name: attendance-db
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MARIADB_ROOT_PASSWORD: rootpass
+      MARIADB_DATABASE: hi
+      MARIADB_USER: report
+      MARIADB_PASSWORD: report1234
+      TZ: Asia/Bangkok
+    volumes:
+      - dbdata:/var/lib/mysql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "3307:3306"
+
+volumes:
+  dbdata:

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>tailwind.config = { corePlugins: { preflight: false } }</script>
+<link href="/css/app.css" rel="stylesheet"><title>ภาพรวม | รายงานลงเวลา</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script></head>
+<body>
+<div id="nav"></div>
+<main class="container-xl py-4">
+  <div class="d-print-none">
+    <h1 class="h3 page-title mb-3">ภาพรวมการลงเวลา: ทันเวลา เทียบกับ สาย</h1>
+    <form id="filters" class="panel p-3 mb-3" autocomplete="off">
+      <div class="row g-3 align-items-end">
+        <div class="col-12 col-lg-4">
+          <label class="form-label mb-1">ช่วงเวลา</label>
+          <div class="btn-group w-100" role="group" aria-label="ช่วงเวลา">
+            <input type="radio" class="btn-check" name="type" id="tDay" value="day" checked><label class="btn btn-outline-secondary" for="tDay">รายวัน</label>
+            <input type="radio" class="btn-check" name="type" id="tMonth" value="month"><label class="btn btn-outline-secondary" for="tMonth">รายเดือน</label>
+            <input type="radio" class="btn-check" name="type" id="tYear" value="year"><label class="btn btn-outline-secondary" for="tYear">รายปี</label>
+          </div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <label class="form-label mb-1" id="periodLabel">เลือกวันที่</label>
+          <input type="date" id="vDay" class="form-control">
+          <input type="month" id="vMonth" class="form-control d-none">
+          <select id="vYear" class="form-select d-none"></select>
+        </div>
+        <div class="col-6 col-lg-3">
+          <label class="form-label mb-1" for="dayType">ประเภทวัน</label>
+          <select id="dayType" class="form-select">
+            <option value="official">เฉพาะวันราชการ (ใช้คิดเงิน)</option>
+            <option value="off">เฉพาะวันหยุด/นอกเวลาราชการ</option>
+            <option value="all">ทุกวัน</option>
+          </select>
+        </div>
+        <div class="col-12 col-lg-2 d-grid"><button class="btn btn-teal" type="submit"><i class="bi bi-arrow-repeat me-1"></i>แสดงผล</button></div>
+      </div>
+    </form>
+  </div>
+
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <div><div class="h5 mb-0 page-title" id="title">กำลังโหลด...</div><div class="text-secondary small" id="scopeNote"></div></div>
+    <a id="toReport" class="btn-report d-print-none order-lg-last" href="/report.html">
+      <i class="bi bi-file-earmark-bar-graph-fill"></i>
+      <span><b>ออกรายงาน</b><small>ดูละเอียด · CSV · Excel · พิมพ์</small></span>
+      <i class="bi bi-arrow-right-circle-fill arrow"></i>
+    </a>
+    <div class="d-print-none d-flex gap-2">
+      <button class="btn btn-outline-dark btn-sm align-self-center" onclick="window.print()"><i class="bi bi-printer me-1"></i>พิมพ์หน้านี้</button>
+    </div>
+  </div>
+  <div id="alertBox"></div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-lg"><div class="stat"><div class="v num" id="kStaff">-</div><div class="l">เจ้าหน้าที่ที่สแกน (คน)</div></div></div>
+    <div class="col-6 col-lg"><div class="stat ok"><div class="v num" id="kOn">-</div><div class="l">ทันเวลา · <span id="kOnPct" class="num">-</span></div></div></div>
+    <div class="col-6 col-lg"><div class="stat bad"><div class="v num" id="kLate">-</div><div class="l">สาย · <span id="kLatePct" class="num">-</span></div></div></div>
+    <div class="col-6 col-lg"><div class="stat dark"><div class="v num" id="kExit">-</div><div class="l">ไม่ประเมิน (สแกนออกเวร)</div></div></div>
+    <div class="col-6 col-lg d-none" id="missCol"><div class="stat warn"><div class="v num" id="kMiss">-</div><div class="l">ยังไม่มีการสแกน (คน)</div></div></div>
+    <div class="col-6 col-lg"><div class="stat dark"><div class="v num" id="kOff">-</div><div class="l">วันหยุด/นอกเวลาราชการ (ทันเวลา / สาย)</div></div></div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-4"><div class="panel h-100"><div class="panel-head">สัดส่วนทันเวลา / สาย</div>
+      <div class="p-3 position-relative" style="height:320px"><canvas id="cDonut"></canvas><div id="donutEmpty" class="empty position-absolute top-50 start-50 translate-middle d-none">ไม่มีข้อมูลที่ประเมินได้</div></div></div></div>
+    <div class="col-lg-8"><div class="panel h-100"><div class="panel-head" id="trendTitle">แนวโน้ม</div>
+      <div class="p-3" style="height:320px"><canvas id="cTrend"></canvas></div></div></div>
+  </div>
+
+  <div class="panel mb-3">
+    <div class="panel-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <span>เปรียบเทียบตามหน่วยงาน</span>
+      <div class="btn-group btn-group-sm d-print-none" role="group" aria-label="โหมดกราฟ">
+        <input type="radio" class="btn-check" name="cmode" id="mCount" value="count" checked><label class="btn btn-outline-secondary" for="mCount">จำนวน</label>
+        <input type="radio" class="btn-check" name="cmode" id="mPct" value="pct"><label class="btn btn-outline-secondary" for="mPct">ร้อยละ</label>
+      </div>
+    </div>
+    <div class="p-3" id="deptBox" style="height:300px"><canvas id="cDept"></canvas></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <ul class="nav nav-pills gap-1" id="tabs">
+        <li class="nav-item"><button class="nav-link active" data-tab="dept" type="button">รายละเอียดตามหน่วยงาน</button></li>
+        <li class="nav-item"><button class="nav-link" data-tab="people" type="button">รายบุคคล</button></li>
+        <li class="nav-item"><button class="nav-link" data-tab="shift" type="button">ตามเวร</button></li>
+      </ul>
+    </div>
+    <div id="peopleTools" class="p-3 pb-0 d-none d-print-none">
+      <div class="input-group" style="max-width:360px"><span class="input-group-text"><i class="bi bi-search"></i></span>
+        <input id="pq" class="form-control" placeholder="ค้นหาชื่อ / รหัส / หน่วยงาน"></div>
+    </div>
+    <div class="table-responsive">
+      <table class="table report-table table-hover align-middle">
+        <thead id="thead"></thead><tbody id="tbody"></tbody><tfoot id="tfoot" class="fw-semibold"></tfoot>
+      </table>
+    </div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-top d-print-none" id="pagerBox">
+      <div class="small text-secondary" id="pageInfo"></div>
+      <nav aria-label="เปลี่ยนหน้า"><ul class="pagination pagination-sm mb-0" id="pager"></ul></nav>
+    </div>
+  </div>
+  <p class="small text-secondary mt-2">ร้อยละคิดจากรายการ (คน-วัน) ที่ประเมินได้ = ทันเวลา + สาย โดยไม่รวมการสแกนออกเวร · ประเมินจากการสแกนครั้งแรกของวัน</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/js/common.js"></script>
+<script src="/js/dashboard.js"></script>
+</body></html>

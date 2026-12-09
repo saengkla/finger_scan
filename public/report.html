@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>tailwind.config = { corePlugins: { preflight: false } }</script>
+<link href="/css/app.css" rel="stylesheet"><title>ออกรายงาน | รายงานลงเวลา</title></head>
+<body>
+<div id="nav"></div>
+<main class="container-xl py-4">
+  <div class="d-print-none">
+    <h1 class="h3 page-title mb-3">ออกรายงานผลลงเวลาเจ้าหน้าที่</h1>
+
+    <form id="filters" class="panel p-3 mb-3" autocomplete="off">
+      <div class="row g-3 align-items-end">
+        <div class="col-12 col-lg-4">
+          <label class="form-label mb-1">ประเภทรายงาน</label>
+          <div class="btn-group w-100" role="group" aria-label="ประเภทรายงาน">
+            <input type="radio" class="btn-check" name="type" id="tDay" value="day" checked><label class="btn btn-outline-secondary" for="tDay">รายวัน</label>
+            <input type="radio" class="btn-check" name="type" id="tMonth" value="month"><label class="btn btn-outline-secondary" for="tMonth">รายเดือน</label>
+            <input type="radio" class="btn-check" name="type" id="tYear" value="year"><label class="btn btn-outline-secondary" for="tYear">รายปี</label>
+          </div>
+        </div>
+        <div class="col-6 col-lg-2">
+          <label class="form-label mb-1" for="period" id="periodLabel">เลือกวันที่</label>
+          <input type="date" id="vDay" class="form-control">
+          <input type="month" id="vMonth" class="form-control d-none">
+          <select id="vYear" class="form-select d-none"></select>
+        </div>
+        <div class="col-6 col-lg-3">
+          <label class="form-label mb-1" for="dept">หน่วยงาน</label>
+          <select id="dept" class="form-select"><option value="">ทุกหน่วยงาน</option></select>
+        </div>
+        <div class="col-12 col-lg-3">
+          <label class="form-label mb-1" for="q">ค้นหาชื่อ / รหัส</label>
+          <div class="input-group"><span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input id="q" class="form-control" placeholder="เช่น 1001 หรือ สมชาย"></div>
+        </div>
+      </div>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-teal" type="submit"><i class="bi bi-search me-1"></i>แสดงรายงาน</button>
+        <button class="btn btn-outline-secondary" type="button" id="btnReset">ล้างตัวกรอง</button>
+        <select id="dayType" class="form-select w-auto" aria-label="ประเภทวัน">
+          <option value="">ทุกวัน (แยกนับวันราชการ/วันหยุด)</option>
+          <option value="official">เฉพาะวันราชการ</option>
+          <option value="off">เฉพาะวันหยุด/นอกเวลาราชการ</option>
+        </select>
+        <div class="ms-md-auto d-flex flex-wrap gap-2">
+          <button class="btn btn-outline-success" type="button" data-export="csv"><i class="bi bi-filetype-csv me-1"></i>CSV</button>
+          <button class="btn btn-outline-success" type="button" data-export="xlsx"><i class="bi bi-file-earmark-excel me-1"></i>Excel</button>
+          <button class="btn btn-outline-dark" type="button" id="btnPrint"><i class="bi bi-printer me-1"></i>พิมพ์</button>
+        </div>
+      </div>
+    </form>
+
+    <div class="row g-3 mb-3">
+      <div class="col-6 col-md-4 col-lg"><div class="stat"><div class="v num" id="kStaff">-</div><div class="l">เจ้าหน้าที่</div></div></div>
+      <div class="col-6 col-md-4 col-lg"><div class="stat dark"><div class="v num" id="kRecords">-</div><div class="l">รายการ (คน-วัน)</div></div></div>
+      <div class="col-6 col-md-4 col-lg"><div class="stat dark"><div class="v num" id="kScans">-</div><div class="l">ครั้งที่สแกน</div></div></div>
+      <div class="col-6 col-md-6 col-lg"><div class="stat ok"><div class="v num" id="kOn">-</div><div class="l">ทันเวลา (วันราชการ)</div></div></div>
+      <div class="col-6 col-md-6 col-lg"><div class="stat bad"><div class="v num" id="kLate">-</div><div class="l">สาย (วันราชการ)</div></div></div>
+      <div class="col-12 col-md-6 col-lg"><div class="stat dark"><div class="v num" id="kOff">-</div><div class="l">วันหยุด/นอกเวลาราชการ (ทันเวลา / สาย) — แยกต่างหาก</div></div></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span id="title">รายงานผลลงเวลา</span>
+        <label class="d-flex align-items-center gap-2 fw-normal small">แสดง
+          <select id="pageSize" class="form-select form-select-sm w-auto"><option>25</option><option>50</option><option>100</option><option>200</option></select> รายการ/หน้า</label>
+      </div>
+      <div class="table-responsive">
+        <table class="table report-table table-hover align-middle">
+          <thead><tr>
+            <th class="text-center">#</th><th>รหัส</th><th>ชื่อ-นามสกุล</th><th>หน่วยงาน</th><th>วันที่สแกน</th>
+            <th>เวลาเข้าแรก</th><th>เวลาออกล่าสุด</th><th class="text-center">ครั้ง</th><th>สถานะ / เวร</th><th>เวลาสแกนทั้งหมด</th>
+          </tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-top">
+        <div class="small text-secondary" id="pageInfo"></div>
+        <nav aria-label="เปลี่ยนหน้า"><ul class="pagination pagination-sm mb-0" id="pager"></ul></nav>
+      </div>
+    </div>
+    <p class="small text-secondary mt-2 mb-0">คลิกที่แถวเพื่อดูรายละเอียดเจ้าหน้าที่ · สถานะประเมินจากการสแกนครั้งแรกของวัน (เช้า 07:30–08:15:59 · บ่าย 15:30–16:15:59 · ดึก 23:30–00:15:59) · สแกนครั้งเดียวในวัน จะยังไม่แสดงเวลาออก</p>
+  </div>
+  <div id="printArea"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/js/common.js"></script>
+<script src="/js/report.js"></script>
+</body></html>
