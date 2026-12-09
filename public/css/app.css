@@ -3,7 +3,8 @@
   --line: #d6e0e4; --text: #223645; --muted: #5b6b78; --amber: #b87503; --danger: #b4412f;
 }
 html, body { font-family: 'IBM Plex Sans Thai', 'Noto Sans Thai', system-ui, sans-serif; color: var(--text); background: var(--paper); }
-body { min-height: 100vh; }
+body { min-height: 100vh; display: flex; flex-direction: column; }
+body > main { flex: 1 0 auto; width: 100%; }
 .num, .time { font-variant-numeric: tabular-nums; }
 
 /* แถบนำทาง */
@@ -103,3 +104,11 @@ body { min-height: 100vh; }
 @media (max-width: 767px) { .app-nav .nav-link.nav-cta { display: inline-block; margin: .25rem 0; } }
 
 .duty { white-space: nowrap; line-height: 1.35; }
+
+/* Footer ลิขสิทธิ์ */
+.app-footer { flex-shrink: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .15rem .6rem; padding: 1rem 1.25rem;
+  margin-top: 1.5rem; border-top: 1px solid var(--line); background: #fff; color: var(--muted); font-size: .85rem; text-align: center; }
+.app-footer .sep { opacity: .6; }
+.login-footer { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; border-top: 0; background: transparent; }
+.login-form { position: relative; padding-bottom: 4rem; }
+@media (max-width: 800px) { .login-footer { position: static; margin-top: 2rem; } .login-form { padding-bottom: 1rem; flex-direction: column; } }

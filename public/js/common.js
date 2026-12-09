@@ -102,3 +102,14 @@ const printDuties = (x) => dutyLines(x).map((l) => `<div>${l.tag ? `<span class=
 const holidayBadge = (x) =>
   x.dayType === 'holiday' ? `<div><span class="badge text-bg-warning fw-normal">วันหยุด: ${esc(x.holiday)}</span></div>`
   : x.dayType === 'weekend' ? `<div><span class="badge text-bg-secondary fw-normal">เสาร์-อาทิตย์</span></div>` : '';
+
+// ---------- Footer (ลิขสิทธิ์) — แก้ข้อความได้ที่นี่ที่เดียว ----------
+const FOOTER = { year: 2026, org: 'โรงพยาบาลสิรินธร', dev: 'Varawut Saengkla' };
+function renderFooter() {
+  const html = `<span>© ${FOOTER.year} ${esc(FOOTER.org)}</span><span class="sep" aria-hidden="true">·</span><span>Dev by ${esc(FOOTER.dev)}</span>`;
+  let el = document.getElementById('appFooter');
+  if (!el) { el = document.createElement('footer'); document.body.appendChild(el); }
+  el.className = 'app-footer d-print-none' + (el.dataset.login ? ' login-footer' : '');
+  el.innerHTML = html;
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', renderFooter); else renderFooter();
