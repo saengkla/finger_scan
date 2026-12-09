@@ -112,3 +112,7 @@ body > main { flex: 1 0 auto; width: 100%; }
 .login-footer { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; border-top: 0; background: transparent; }
 .login-form { position: relative; padding-bottom: 4rem; }
 @media (max-width: 800px) { .login-footer { position: static; margin-top: 2rem; } .login-form { padding-bottom: 1rem; flex-direction: column; } }
+
+/* ปุ่มออกจากระบบ: เห็นตลอดทุกขนาดจอ */
+.btn-logout { color: var(--ink); white-space: nowrap; }
+.btn-logout:hover { background: #fff1f0; color: #b4412f; }

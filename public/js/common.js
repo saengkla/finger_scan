@@ -58,6 +58,13 @@ function toast(msg, type = 'danger') {
   el.addEventListener('hidden.bs.toast', () => el.remove());
 }
 
+async function logout(ask = true) {
+  if (ask && !confirm('ต้องการออกจากระบบใช่หรือไม่?')) return;
+  try { await fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + Auth.token } }); } catch { /* ออกจากเครื่องนี้ได้แม้ติดต่อเซิร์ฟเวอร์ไม่ได้ */ }
+  Auth.clear(); sessionStorage.clear();
+  location.replace('/login.html');
+}
+
 function renderNav(active) {
   const u = Auth.user || {};
   const link = (id, href, icon, label, cta = false) =>
@@ -66,20 +73,20 @@ function renderNav(active) {
   <nav class="navbar navbar-expand-md navbar-dark app-nav d-print-none">
     <div class="container-xl">
       <a class="navbar-brand fw-semibold" href="/index.html"><i class="bi bi-fingerprint me-2"></i>รายงานลงเวลา</a>
-      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu" aria-label="เมนู"><span class="navbar-toggler-icon"></span></button>
+      <div class="d-flex align-items-center gap-2 ms-auto order-md-last">
+        <span class="text-white small d-none d-lg-inline"><i class="bi bi-person-circle me-1"></i>${esc(u.name || u.username || '')}</span>
+        <button id="btnLogout" type="button" class="btn btn-light btn-sm fw-semibold btn-logout"><i class="bi bi-box-arrow-right me-1"></i>ออกจากระบบ</button>
+      </div>
+      <button class="navbar-toggler ms-2" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu" aria-label="เมนู"><span class="navbar-toggler-icon"></span></button>
       <div class="collapse navbar-collapse" id="navMenu">
         <ul class="navbar-nav me-auto">
           ${link('dashboard', '/index.html', 'bi-speedometer2', 'ภาพรวม')}
           ${link('report', '/report.html', 'bi-file-earmark-bar-graph-fill', 'ออกรายงาน', true)}
         </ul>
-        <div class="d-flex align-items-center gap-3 text-white py-2 py-md-0">
-          <span><i class="bi bi-person-circle me-1"></i>${esc(u.name || u.username || '')}</span>
-          <button id="btnLogout" class="btn btn-sm btn-outline-light">ออกจากระบบ</button>
-        </div>
       </div>
     </div>
   </nav>`;
-  document.getElementById('btnLogout').onclick = () => { Auth.clear(); location.replace('/login.html'); };
+  document.getElementById('btnLogout').onclick = () => logout();
 }
 
 const timeChips = (times) => (times || []).map((t) => `<span class="t-chip time">${esc(t.slice(0, 8))}</span>`).join('');

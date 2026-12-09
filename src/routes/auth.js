@@ -78,7 +78,7 @@ const isAllowed = (row) => {
 };
 
 // ---------- token ----------
-const accessToken = (user) => jwt.sign({ typ: 'access', ...user }, cfg.jwtSecret, { expiresIn: cfg.jwtExpires });
+const accessToken = (user) => jwt.sign({ typ: 'access', ...user }, cfg.jwtSecret, { expiresIn: cfg.jwtExpires, jwtid: crypto.randomUUID() });
 const tempToken = (user) => jwt.sign({ typ: 'mfa', ...user }, cfg.jwtSecret, { expiresIn: '5m' });
 function readTemp(t) {
   try {
@@ -188,6 +188,8 @@ router.post('/2fa/reset', auth, async (req, res, next) => {
     res.json({ reset: r.affectedRows > 0 });
   } catch (e) { next(e); }
 });
+
+router.post('/logout', auth, (req, res) => { auth.revoke(req.user); res.json({ ok: true }); });
 
 router.get('/me', auth, (req, res) => res.json({ user: req.user }));
 
