@@ -76,7 +76,7 @@ function renderNav(active) {
   document.getElementById('nav').innerHTML = `
   <nav class="navbar navbar-expand-md navbar-dark app-nav d-print-none">
     <div class="container-xl">
-      <a class="navbar-brand fw-semibold" href="/index.html"><i class="bi bi-fingerprint me-2"></i>รายงานลงเวลา</a>
+      <a class="navbar-brand fw-semibold" href="/index.html"><i class="bi bi-fingerprint me-2"></i>รายงานสแกนลายนิ้วมือลงเวลา โรงพยาบาลสิรินธร</a>
       <div class="d-flex align-items-center gap-2 ms-auto order-md-last">
         <span class="text-white small d-none d-lg-inline"><i class="bi bi-person-circle me-1"></i>${esc(u.name || u.username || '')}</span>
         <button id="btnLogout" type="button" class="btn btn-light btn-sm fw-semibold btn-logout"><i class="bi bi-box-arrow-right me-1"></i>ออกจากระบบ</button>
