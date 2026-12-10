@@ -44,6 +44,10 @@ function thaiDow(s) { const [y, m, d] = s.split('-').map(Number); return DAYS[ne
 function periodTitle(type, value) {
   if (type === 'day') return 'ประจำวันที่ ' + thaiDate(value, true);
   if (type === 'month') { const [y, m] = value.split('-').map(Number); return `ประจำเดือน${MONTHS_L[m - 1]} ${y + 543}`; }
+  if (type === 'range') {
+    const [a, b] = value.split('_');
+    return a === b ? 'ประจำวันที่ ' + thaiDate(a, true) : `ระหว่างวันที่ ${thaiDate(a, true)} ถึง ${thaiDate(b, true)}`;
+  }
   return `ประจำปี ${Number(value) + 543}`;
 }
 
@@ -120,3 +124,12 @@ function renderFooter() {
   el.innerHTML = html;
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', renderFooter); else renderFooter();
+
+// ช่วงวันที่ (ตั้งแต่ – ถึง): คืนค่า 'YYYY-MM-DD_YYYY-MM-DD' ถ้าวันเริ่มมากกว่าวันสิ้นสุดจะสลับให้
+const monthStart = () => today().slice(0, 7) + '-01';
+function rangeValue() {
+  const f = document.getElementById('vFrom'), t = document.getElementById('vTo');
+  if (!f.value || !t.value) return '';
+  if (f.value > t.value) [f.value, t.value] = [t.value, f.value];
+  return `${f.value}_${t.value}`;
+}

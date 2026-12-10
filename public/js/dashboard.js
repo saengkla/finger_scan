@@ -9,7 +9,7 @@ if (requireAuth()) {
   for (let y = thisYear; y >= thisYear - 15; y--) $('vYear').insertAdjacentHTML('beforeend', `<option value="${y}">${y + 543}</option>`);
 
   const getType = () => document.querySelector('input[name=type]:checked').value;
-  const getValue = () => ({ day: $('vDay').value, month: $('vMonth').value, year: $('vYear').value })[getType()];
+  const getValue = () => ({ day: $('vDay').value, month: $('vMonth').value, year: $('vYear').value, range: rangeValue() })[getType()];
   const pc = (v) => (v == null ? '-' : Number(v).toFixed(1) + '%');
   const MONTH_S = MONTHS_S;
 
@@ -18,10 +18,13 @@ if (requireAuth()) {
     $('vDay').classList.toggle('d-none', t !== 'day');
     $('vMonth').classList.toggle('d-none', t !== 'month');
     $('vYear').classList.toggle('d-none', t !== 'year');
-    $('periodLabel').textContent = { day: 'เลือกวันที่', month: 'เลือกเดือน', year: 'เลือกปี (พ.ศ.)' }[t];
+    $('vRange').classList.toggle('d-none', t !== 'range');
+    $('periodCol').className = t === 'range' ? 'col-12 col-lg-5' : $('periodCol').dataset.base;
+    $('periodLabel').textContent = { day: 'เลือกวันที่', month: 'เลือกเดือน', year: 'เลือกปี (พ.ศ.)', range: 'เลือกช่วงวันที่ (ตั้งแต่ – ถึง)' }[t];
   }
 
   async function load() {
+    if (!getValue()) { toast('กรุณาเลือกวันที่ให้ครบทั้ง “ตั้งแต่” และ “ถึง”'); return; }
     $('title').textContent = 'กำลังประมวลผล...' + (getType() === 'year' ? ' (รายปีอาจใช้เวลาสักครู่)' : '');
     document.querySelectorAll('#filters button[type=submit]').forEach((b) => (b.disabled = true));
     try {
@@ -36,8 +39,7 @@ if (requireAuth()) {
     const s = d.summary;
     $('title').textContent = 'สรุป' + periodTitle(d.type, d.value);
     $('scopeNote').textContent = { official: 'นับเฉพาะวันราชการ', off: 'เฉพาะวันหยุด/นอกเวลาราชการ', all: 'ทุกวัน (รวมวันราชการและวันหยุด)' }[d.dayType] + ` · นับรายเวร: ทันเวลา ${nf(d.summary.dutyOntime)} / สาย ${nf(d.summary.dutyLate)}`;
-    const rp = { day: 'day', month: 'month', year: 'year' }[d.type];
-    $('toReport').href = '/report.html?' + qs({ type: rp, value: d.value, dayType: d.dayType === 'all' ? '' : d.dayType });
+    $('toReport').href = '/report.html?' + qs({ type: d.type, value: d.value, dayType: d.dayType === 'all' ? '' : d.dayType });
 
     $('kStaff').textContent = nf(s.staff);
     $('kOn').textContent = nf(s.ontime); $('kOnPct').textContent = pc(s.pctOn);
@@ -73,10 +75,12 @@ if (requireAuth()) {
     let labels, rows, title;
     if (d.type === 'day') {
       title = 'เปรียบเทียบรายเวร'; rows = d.byShift; labels = rows.map((x) => x.name);
-    } else if (d.type === 'month') {
-      title = 'แนวโน้มรายวัน'; rows = d.trend; labels = rows.map((x) => String(+x.key.slice(8)));
+    } else if (d.trendUnit === 'month') { // รายปี หรือช่วงวันที่ยาวเกิน ~2 เดือน
+      title = 'แนวโน้มรายเดือน'; rows = d.trend;
+      labels = rows.map((x) => MONTH_S[+x.key.slice(5) - 1] + (d.type === 'year' ? '' : ' ' + String((+x.key.slice(0, 4) + 543) % 100)));
     } else {
-      title = 'แนวโน้มรายเดือน'; rows = d.trend; labels = rows.map((x) => MONTH_S[+x.key.slice(5) - 1]);
+      title = 'แนวโน้มรายวัน'; rows = d.trend;
+      labels = rows.map((x) => (d.type === 'month' ? String(+x.key.slice(8)) : `${+x.key.slice(8)}/${+x.key.slice(5, 7)}`));
     }
     $('trendTitle').textContent = title + ' (ทันเวลา เทียบ สาย)';
     mk('cTrend', {
@@ -159,7 +163,7 @@ if (requireAuth()) {
   // ---------- events ----------
   $('filters').addEventListener('submit', (e) => { e.preventDefault(); load(); });
   document.querySelectorAll('input[name=type]').forEach((r) => r.addEventListener('change', () => { syncInputs(); load(); }));
-  ['vDay', 'vMonth', 'vYear', 'dayType'].forEach((id) => $(id).addEventListener('change', load));
+  ['vDay', 'vMonth', 'vYear', 'vFrom', 'vTo', 'dayType'].forEach((id) => $(id).addEventListener('change', load));
   document.querySelectorAll('input[name=cmode]').forEach((r) => r.addEventListener('change', () => { state.mode = r.value; if (state.data) drawDept(state.data); }));
   $('tabs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-tab]'); if (!b) return;
@@ -179,10 +183,12 @@ if (requireAuth()) {
   // ---------- init (รองรับ ?type=&value=) ----------
   const sp = new URLSearchParams(location.search);
   $('vDay').value = today(); $('vMonth').value = today().slice(0, 7); $('vYear').value = thisYear;
+  $('vFrom').value = monthStart(); $('vTo').value = today();
   const t = sp.get('type'), v = sp.get('value');
   if (t === 'day' && v) $('vDay').value = v;
   if (t === 'month' && v) { $('tMonth').checked = true; $('vMonth').value = v; }
   if (t === 'year' && v) { $('tYear').checked = true; $('vYear').value = v; }
+  if (t === 'range' && v && v.includes('_')) { $('tRange').checked = true; [$('vFrom').value, $('vTo').value] = v.split('_'); }
   syncInputs();
   load();
 }

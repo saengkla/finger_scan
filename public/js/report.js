@@ -8,19 +8,22 @@ if (requireAuth()) {
   for (let y = thisYear; y >= thisYear - 15; y--) $('vYear').insertAdjacentHTML('beforeend', `<option value="${y}">${y + 543}</option>`);
 
   const getType = () => document.querySelector('input[name=type]:checked').value;
-  const getValue = () => ({ day: $('vDay').value, month: $('vMonth').value, year: $('vYear').value })[getType()];
+  const getValue = () => ({ day: $('vDay').value, month: $('vMonth').value, year: $('vYear').value, range: rangeValue() })[getType()];
 
   function syncInputs() {
     const t = getType();
     $('vDay').classList.toggle('d-none', t !== 'day');
     $('vMonth').classList.toggle('d-none', t !== 'month');
     $('vYear').classList.toggle('d-none', t !== 'year');
-    $('periodLabel').textContent = { day: 'เลือกวันที่', month: 'เลือกเดือน', year: 'เลือกปี (พ.ศ.)' }[t];
+    $('vRange').classList.toggle('d-none', t !== 'range');
+    $('periodCol').className = t === 'range' ? 'col-12 col-lg-5' : $('periodCol').dataset.base;
+    $('periodLabel').textContent = { day: 'เลือกวันที่', month: 'เลือกเดือน', year: 'เลือกปี (พ.ศ.)', range: 'เลือกช่วงวันที่ (ตั้งแต่ – ถึง)' }[t];
   }
   const params = (extra = {}) => ({ type: getType(), value: getValue(), dept: $('dept').value, q: $('q').value.trim(), dayType: $('dayType').value, ...extra });
 
   async function load(page = 1) {
     state.page = page;
+    if (!getValue()) { toast('กรุณาเลือกวันที่ให้ครบทั้ง “ตั้งแต่” และ “ถึง”'); return; }
     const tb = $('tbody');
     tb.innerHTML = `<tr><td colspan="10" class="empty"><div class="spinner-border spinner-border-sm me-2"></div>กำลังโหลดข้อมูล...</td></tr>`;
     try {
@@ -94,9 +97,9 @@ if (requireAuth()) {
   // ---------- events ----------
   $('filters').addEventListener('submit', (e) => { e.preventDefault(); load(1); });
   document.querySelectorAll('input[name=type]').forEach((r) => r.addEventListener('change', () => { syncInputs(); load(1); }));
-  ['vDay', 'vMonth', 'vYear', 'dept', 'dayType', 'pageSize'].forEach((id) => $(id).addEventListener('change', () => load(1)));
+  ['vDay', 'vMonth', 'vYear', 'vFrom', 'vTo', 'dept', 'dayType', 'pageSize'].forEach((id) => $(id).addEventListener('change', () => load(1)));
   $('q').addEventListener('input', debounce(() => load(1)));
-  $('btnReset').onclick = () => { $('dept').value = ''; $('dayType').value = ''; $('q').value = ''; $('vDay').value = today(); $('vMonth').value = today().slice(0, 7); $('vYear').value = thisYear; $('tDay').checked = true; syncInputs(); load(1); };
+  $('btnReset').onclick = () => { $('dept').value = ''; $('dayType').value = ''; $('q').value = ''; $('vDay').value = today(); $('vMonth').value = today().slice(0, 7); $('vYear').value = thisYear; $('vFrom').value = monthStart(); $('vTo').value = today(); $('tDay').checked = true; syncInputs(); load(1); };
   $('pager').addEventListener('click', (e) => { const a = e.target.closest('a[data-p]'); if (!a) return; e.preventDefault(); if (!a.parentElement.classList.contains('disabled')) { load(+a.dataset.p); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
   $('tbody').addEventListener('click', (e) => {
     const tr = e.target.closest('tr[data-pcode]'); if (!tr || !state.range) return;
@@ -109,10 +112,12 @@ if (requireAuth()) {
   (async () => {
     const sp = new URLSearchParams(location.search);
     $('vDay').value = today(); $('vMonth').value = today().slice(0, 7); $('vYear').value = thisYear;
+    $('vFrom').value = monthStart(); $('vTo').value = today();
     const t = sp.get('type'), v = sp.get('value');
     if (t === 'day' && v) $('vDay').value = v;
     if (t === 'month' && v) { $('tMonth').checked = true; $('vMonth').value = v; }
     if (t === 'year' && v) { $('tYear').checked = true; $('vYear').value = v; }
+    if (t === 'range' && v && v.includes('_')) { $('tRange').checked = true; [$('vFrom').value, $('vTo').value] = v.split('_'); }
     const dt = sp.get('dayType'); if (['official', 'off'].includes(dt)) $('dayType').value = dt;
     syncInputs();
     try {

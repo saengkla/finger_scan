@@ -6,9 +6,9 @@ const { aggregate } = require('../services/dashboard');
 router.get('/', async (req, res, next) => {
   try {
     const q = req.query;
-    const type = ['day', 'month', 'year'].includes(q.type) ? q.type : 'day';
+    const type = ['day', 'month', 'year', 'range'].includes(q.type) ? q.type : 'day';
     const t = svc.todayStr();
-    const value = q.value || (type === 'day' ? t : type === 'month' ? t.slice(0, 7) : t.slice(0, 4));
+    const value = q.value || (type === 'day' ? t : type === 'month' ? t.slice(0, 7) : type === 'range' ? `${t}_${t}` : t.slice(0, 4));
     const dayType = ['official', 'off', 'all'].includes(q.dayType) ? q.dayType : 'official';
     res.json(await aggregate({ type, value, dayType }));
   } catch (e) { next(e); }

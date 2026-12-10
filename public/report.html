@@ -21,13 +21,17 @@
             <input type="radio" class="btn-check" name="type" id="tDay" value="day" checked><label class="btn btn-outline-secondary" for="tDay">รายวัน</label>
             <input type="radio" class="btn-check" name="type" id="tMonth" value="month"><label class="btn btn-outline-secondary" for="tMonth">รายเดือน</label>
             <input type="radio" class="btn-check" name="type" id="tYear" value="year"><label class="btn btn-outline-secondary" for="tYear">รายปี</label>
+            <input type="radio" class="btn-check" name="type" id="tRange" value="range"><label class="btn btn-outline-secondary" for="tRange">ช่วงวันที่</label>
           </div>
         </div>
-        <div class="col-6 col-lg-2">
+        <div id="periodCol" data-base="col-6 col-lg-2" class="col-6 col-lg-2">
           <label class="form-label mb-1" for="period" id="periodLabel">เลือกวันที่</label>
           <input type="date" id="vDay" class="form-control">
           <input type="month" id="vMonth" class="form-control d-none">
           <select id="vYear" class="form-select d-none"></select>
+          <div id="vRange" class="d-none"><div class="input-group">
+            <input type="date" id="vFrom" class="form-control" aria-label="ตั้งแต่วันที่"><span class="input-group-text">ถึง</span><input type="date" id="vTo" class="form-control" aria-label="ถึงวันที่">
+          </div></div>
         </div>
         <div class="col-6 col-lg-3">
           <label class="form-label mb-1" for="dept">หน่วยงาน</label>

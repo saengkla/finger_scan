@@ -8,6 +8,11 @@ const thaiDate = (s) => { if (!s) return '-'; const [y, m, d] = s.split('-'); re
 function thaiTitle(type, value) {
   if (type === 'day') { const [y, m, d] = value.split('-'); return `รายงานผลลงเวลาเจ้าหน้าที่ ประจำวันที่ ${+d} ${MONTHS[+m - 1]} ${+y + 543}`; }
   if (type === 'month') { const [y, m] = value.split('-'); return `รายงานผลลงเวลาเจ้าหน้าที่ ประจำเดือน${MONTHS[+m - 1]} ${+y + 543}`; }
+  if (type === 'range') {
+    const f = (s) => { const [y, m, d] = s.split('-'); return `${+d} ${MONTHS[+m - 1]} ${+y + 543}`; };
+    const [a, b] = value.split('_');
+    return a === b ? `รายงานผลลงเวลาเจ้าหน้าที่ ประจำวันที่ ${f(a)}` : `รายงานผลลงเวลาเจ้าหน้าที่ ระหว่างวันที่ ${f(a)} ถึง ${f(b)}`;
+  }
   return `รายงานผลลงเวลาเจ้าหน้าที่ ประจำปี ${+value + 543}`;
 }
 

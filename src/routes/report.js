@@ -3,9 +3,9 @@ const svc = require('../services/report');
 const { toCsv, toXlsx } = require('../services/export');
 
 function parse(q) {
-  const type = ['day', 'month', 'year'].includes(q.type) ? q.type : 'day';
+  const type = ['day', 'month', 'year', 'range'].includes(q.type) ? q.type : 'day';
   const t = svc.todayStr();
-  const value = q.value || (type === 'day' ? t : type === 'month' ? t.slice(0, 7) : t.slice(0, 4));
+  const value = q.value || (type === 'day' ? t : type === 'month' ? t.slice(0, 7) : type === 'range' ? `${t}_${t}` : t.slice(0, 4));
   const clamp = (n, a, b, d) => Math.min(b, Math.max(a, parseInt(n, 10) || d));
   return {
     type, value,
@@ -18,7 +18,7 @@ function parse(q) {
   };
 }
 
-// GET /api/report?type=day|month|year&value=...&dept=&q=&page=&pageSize=
+// GET /api/report?type=day|month|year|range&value=(range = YYYY-MM-DD_YYYY-MM-DD)&value=...&dept=&q=&page=&pageSize=
 router.get('/', async (req, res, next) => {
   try { res.json(await svc.getReport(parse(req.query))); } catch (e) { next(e); }
 });

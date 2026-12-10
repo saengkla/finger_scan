@@ -21,11 +21,18 @@ function getRange(type, value) {
     const last = new Date(Date.UTC(+m[1], +m[2], 0)).getUTCDate();
     return { from: `${value}-01`, to: `${value}-${pad(last)}` };
   }
+  if (type === 'range') { // ช่วงวันที่: value = 'YYYY-MM-DD_YYYY-MM-DD'
+    const m = /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/.exec(value || '');
+    if (!m || !isDate(m[1]) || !isDate(m[2])) throw bad('รูปแบบช่วงวันที่ไม่ถูกต้อง');
+    if (m[2] < m[1]) throw bad('วันที่สิ้นสุดต้องไม่น้อยกว่าวันที่เริ่มต้น');
+    if ((Date.parse(m[2]) - Date.parse(m[1])) / 864e5 > 366) throw bad('เลือกช่วงวันที่ได้ไม่เกิน 1 ปี (366 วัน)');
+    return { from: m[1], to: m[2] };
+  }
   if (type === 'year') {
     if (!/^\d{4}$/.test(value || '')) throw bad('รูปแบบปีไม่ถูกต้อง (YYYY)');
     return { from: `${value}-01-01`, to: `${value}-12-31` };
   }
-  throw bad('ประเภทรายงานต้องเป็น day, month หรือ year');
+  throw bad('ประเภทรายงานต้องเป็น day, month, year หรือ range');
 }
 
 // ---------- SQL ----------

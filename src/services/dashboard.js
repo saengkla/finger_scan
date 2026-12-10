@@ -2,7 +2,7 @@ const pool = require('../db');
 const cfg = require('../config');
 const svc = require('./report');
 const { getHolidays, dayTypeOf } = require('./attendance');
-const { pad } = require('./dates');
+const { pad, addDays } = require('./dates');
 
 const CACHE_MS = 60 * 1000;
 const cache = new Map();
@@ -23,6 +23,19 @@ const fin = (o) => {
   return { ...o, evaluated: ev, pctOn: pct(o.ontime, ev), pctLate: pct(o.late, ev) };
 };
 
+// แบ่งช่วงยาวเป็นทีละเดือน เพื่อไม่ให้เกินเพดาน 200,000 แถวต่อครั้ง
+function monthChunks(range) {
+  const out = [];
+  let cur = range.from;
+  while (cur <= range.to) {
+    const [y, m] = cur.split('-').map(Number);
+    const monthEnd = `${y}-${pad(m)}-${pad(new Date(Date.UTC(y, m, 0)).getUTCDate())}`;
+    out.push({ from: cur, to: monthEnd < range.to ? monthEnd : range.to });
+    cur = addDays(monthEnd, 1);
+  }
+  return out;
+}
+
 const SHIFT_ORDER = ['morning', 'afternoon', 'night'];
 
 /**
@@ -36,9 +49,9 @@ async function aggregate({ type, value, dayType }) {
   if (hit && Date.now() - hit.t < CACHE_MS) return hit.data;
 
   const range = svc.getRange(type, value);
-  const ranges = type === 'year'
-    ? Array.from({ length: 12 }, (_, i) => svc.getRange('month', `${value}-${pad(i + 1)}`))
-    : [range];
+  const ranges = type === 'year' || type === 'range' ? monthChunks(range) : [range];
+  const spanDays = (Date.parse(range.to) - Date.parse(range.from)) / 864e5 + 1;
+  const monthly = type === 'year' || (type === 'range' && spanDays > 62); // ช่วงยาวเกิน ~2 เดือน สรุปแนวโน้มรายเดือน
   const inScope = (r) => dayType === 'all' || (dayType === 'official' ? r.isOfficial : !r.isOfficial);
 
   const total = blank(), off = blank();
@@ -72,7 +85,7 @@ async function aggregate({ type, value, dayType }) {
         if (dd.status === 'ontime') s.ontime++; else s.late++;
       }
       if (type !== 'day') {
-        const k = type === 'year' ? r.scanDate.slice(0, 7) : r.scanDate;
+        const k = monthly ? r.scanDate.slice(0, 7) : r.scanDate;
         let t = trend.get(k);
         if (!t) trend.set(k, (t = { key: k, ...blank() }));
         add(t, r);
@@ -91,7 +104,7 @@ async function aggregate({ type, value, dayType }) {
   }
 
   const data = {
-    type, value, dayType, range, dayInfo, truncated,
+    type, value, dayType, range, dayInfo, truncated, trendUnit: type === 'day' ? null : monthly ? 'month' : 'day',
     summary: { staff: staff.size, ...fin(total), notScanned, off: fin(off) },
     byDept: [...depts.values()]
       .map(({ staffSet, ...d }) => ({ ...fin(d), staff: staffSet.size }))
