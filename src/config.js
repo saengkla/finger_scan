@@ -1,6 +1,11 @@
 require('dotenv').config();
 const pick = (v, allowed, def) => (allowed.includes(v) ? v : def);
 const list = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
+// แปลง '8h' / '30m' / '45' (วินาที) เป็นวินาที
+const duration = (v, d) => {
+  const m = /^(\d+(?:\.\d+)?)\s*([smhd])?$/.exec(String(v || '').trim());
+  return m ? Number(m[1]) * ({ s: 1, m: 60, h: 3600, d: 86400 }[m[2] || 's']) : d;
+};
 const bool = (v, d) => (v === undefined || v === '' ? d : /^(1|true|yes|on)$/i.test(v));
 
 const main = {
@@ -11,7 +16,16 @@ const main = {
   database: process.env.DB_NAME || 'hi',
 };
 
+// Idle timeout: ไม่มีการใช้งานเกิน N นาที -> token หมดอายุ (token ต่ออายุเองเมื่อมีการใช้งาน)
+const idleMinutes = Number(process.env.IDLE_TIMEOUT_MINUTES) > 0 ? Number(process.env.IDLE_TIMEOUT_MINUTES) : 15;
+const idleGraceSec = process.env.IDLE_GRACE_SECONDS !== undefined && process.env.IDLE_GRACE_SECONDS !== '' ? Number(process.env.IDLE_GRACE_SECONDS) : 60;
+const tokenTtlSec = Math.max(1, Math.round(idleMinutes * 60 + idleGraceSec));
+
 module.exports = {
+  idleMinutes,
+  tokenTtlSec,
+  refreshAfterSec: Math.max(1, Math.min(60, Math.floor(tokenTtlSec / 4))),
+  maxSessionSec: duration(process.env.JWT_EXPIRES || '8h', 28800), // อายุเซสชันสูงสุดแม้ใช้งานต่อเนื่อง
   port: Number(process.env.PORT) || 3000,
   jwtSecret: process.env.JWT_SECRET || 'dev-only-secret-change-me',
   jwtExpires: process.env.JWT_EXPIRES || '8h',

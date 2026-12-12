@@ -17,8 +17,8 @@ function show(id, sub) {
   $('err').classList.add('d-none');
   const focus = { stepCred: 'u', stepSetup: 'c1', stepCode: 'c2' }[id]; $(focus).focus();
 }
-const fail = (m) => { $('err').textContent = m; $('err').classList.remove('d-none'); };
-const done = (r) => { Auth.save(r.token, r.user); location.replace('/index.html'); };
+const fail = (m) => { const e = $('err'); e.textContent = m; e.className = 'alert alert-danger py-2'; };
+const done = (r) => { Auth.save(r.token, r.user); if (r.idleMinutes) localStorage.setItem('idleMin', String(r.idleMinutes)); location.replace('/index.html'); };
 const busy = (form, on) => form.querySelectorAll('button').forEach((b) => (b.disabled = on));
 
 $('eye').onclick = () => { $('p').type = $('p').type === 'password' ? 'text' : 'password'; };
@@ -45,3 +45,14 @@ async function sendCode(e, path, input) {
 }
 $('stepSetup').addEventListener('submit', (e) => sendCode(e, '/auth/2fa/enable', $('c1')));
 $('stepCode').addEventListener('submit', (e) => sendCode(e, '/auth/2fa/verify', $('c2')));
+
+// แจ้งเหตุผลที่ถูกออกจากระบบ (ไม่มีการใช้งาน / เซสชันหมดอายุ)
+(() => {
+  const reason = new URLSearchParams(location.search).get('reason');
+  if (!reason) return;
+  const e = $('err');
+  e.textContent = reason === 'idle'
+    ? `ออกจากระบบอัตโนมัติ เนื่องจากไม่มีการใช้งานเกิน ${localStorage.getItem('idleMin') || 15} นาที กรุณาเข้าสู่ระบบใหม่`
+    : 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่';
+  e.className = 'alert alert-warning py-2';
+})();

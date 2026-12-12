@@ -11,13 +11,18 @@ function requireAuth() {
   return true;
 }
 
+let lastApiAt = Date.now();
 async function api(path, { method = 'GET', body, raw = false } = {}) {
   const headers = {};
   if (body) headers['Content-Type'] = 'application/json';
   if (Auth.token) headers.Authorization = 'Bearer ' + Auth.token;
   const res = await fetch('/api' + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const renewed = res.headers.get('X-Access-Token'); // token ที่ต่ออายุจากเซิร์ฟเวอร์ (idle timeout แบบ sliding)
+  if (renewed && Auth.token) localStorage.setItem('token', renewed);
+  lastApiAt = Date.now();
   if (res.status === 401 && !path.startsWith('/auth/')) {
-    Auth.clear(); location.replace('/login.html'); throw new Error('เซสชันหมดอายุ');
+    const j = await res.clone().json().catch(() => ({}));
+    Auth.clear(); location.replace('/login.html?reason=' + (j.code === 'IDLE' ? 'idle' : 'expired')); throw new Error('เซสชันหมดอายุ');
   }
   if (raw) return res;
   const data = await res.json().catch(() => ({}));
@@ -62,11 +67,11 @@ function toast(msg, type = 'danger') {
   el.addEventListener('hidden.bs.toast', () => el.remove());
 }
 
-async function logout(ask = true) {
+async function logout(ask = true, reason = '') {
   if (ask && !confirm('ต้องการออกจากระบบใช่หรือไม่?')) return;
   try { await fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + Auth.token } }); } catch { /* ออกจากเครื่องนี้ได้แม้ติดต่อเซิร์ฟเวอร์ไม่ได้ */ }
   Auth.clear(); sessionStorage.clear();
-  location.replace('/login.html');
+  location.replace('/login.html' + (reason ? '?reason=' + reason : ''));
 }
 
 function renderNav(active) {
@@ -95,6 +100,7 @@ function renderNav(active) {
   </nav>`;
   document.getElementById('btnLogout').onclick = () => logout();
   refreshMe(active);
+  IdleWatch.start();
 }
 
 // ตรวจสิทธิ์ล่าสุดจากเซิร์ฟเวอร์ (บทบาทอาจถูก Admin เปลี่ยน) และแสดงขอบเขตข้อมูลที่ผู้ใช้เห็นได้
@@ -105,8 +111,9 @@ async function refreshMe(active) {
   meLoaded = true;
   try {
     const res = await api('/auth/me', { raw: true });
-    if (res.status === 401) { Auth.clear(); location.replace('/login.html'); return; }
+    if (res.status === 401) { const j = await res.clone().json().catch(() => ({})); Auth.clear(); location.replace('/login.html?reason=' + (j.code === 'IDLE' ? 'idle' : 'expired')); return; }
     const me = await res.json();
+    if (me.idleMinutes) localStorage.setItem('idleMin', String(me.idleMinutes));
     const old = Auth.user || {};
     if (me.user.role !== old.role) { localStorage.setItem('user', JSON.stringify({ ...old, role: me.user.role })); renderNav(active); }
     const el = document.getElementById('accessNote');
@@ -166,3 +173,60 @@ function rangeValue() {
   if (f.value > t.value) [f.value, t.value] = [t.value, f.value];
   return `${f.value}_${t.value}`;
 }
+
+/*
+ * ออกจากระบบอัตโนมัติเมื่อไม่มีการใช้งาน (ค่าเริ่มต้น 15 นาที กำหนดที่เซิร์ฟเวอร์ IDLE_TIMEOUT_MINUTES)
+ *  - นับจากการขยับเมาส์ / คีย์บอร์ด / สัมผัส / เลื่อนหน้า (ร่วมกันทุกแท็บ)
+ *  - เตือนก่อนหมดเวลา 60 วินาที พร้อมปุ่ม “ใช้งานต่อ”
+ *  - ถ้ายังใช้งานอยู่ จะต่ออายุเซสชันกับเซิร์ฟเวอร์เป็นระยะ (ทุก ~4 นาที)
+ */
+const IdleWatch = (() => {
+  const KEY = 'lastActivity', WARN_MS = 60 * 1000, PING_MS = 4 * 60 * 1000, TICK_MS = 5000;
+  const limit = () => (Number(localStorage.getItem('idleMin')) || 15) * 60 * 1000;
+  let started = false, mem = Date.now(), lastPing = 0, warn = null, timer = null;
+
+  const touch = () => { const n = Date.now(); if (n - mem > 1000) { mem = n; try { localStorage.setItem(KEY, String(n)); } catch { /* ข้าม */ } } };
+  const last = () => Math.max(mem, Number(localStorage.getItem(KEY)) || 0);
+  const serverAt = () => Math.max(lastPing, lastApiAt);
+
+  function hideWarn() { if (warn) { warn.remove(); warn = null; } }
+  function showWarn(secs) {
+    if (!warn) {
+      warn = document.createElement('div');
+      warn.id = 'idleWarn';
+      warn.className = 'position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center d-print-none';
+      warn.style.cssText = 'background:rgba(18,48,74,.6);z-index:2000';
+      warn.innerHTML = `<div class="panel p-4 text-center shadow" role="alertdialog" aria-labelledby="idleT" style="max-width:420px;margin:1rem">
+        <div class="fs-1 text-warning"><i class="bi bi-hourglass-split"></i></div>
+        <h2 class="h5" id="idleT">ไม่มีการใช้งานเป็นเวลานาน</h2>
+        <p class="mb-3">ระบบจะออกจากระบบอัตโนมัติใน <b id="idleLeft" class="num"></b> วินาที</p>
+        <div class="d-flex gap-2 justify-content-center">
+          <button type="button" id="idleStay" class="btn btn-teal">ใช้งานต่อ</button>
+          <button type="button" id="idleOut" class="btn btn-outline-secondary">ออกจากระบบ</button></div></div>`;
+      document.body.appendChild(warn);
+      warn.querySelector('#idleStay').onclick = () => { mem = 0; touch(); hideWarn(); ping(); };
+      warn.querySelector('#idleOut').onclick = () => logout(false);
+    }
+    warn.querySelector('#idleLeft').textContent = secs;
+  }
+
+  async function ping() { lastPing = Date.now(); try { await api('/auth/ping', { method: 'POST' }); } catch { /* 401 จัดการใน api() */ } }
+
+  function tick() {
+    if (!Auth.token) { location.replace('/login.html'); return; } // ออกจากระบบจากแท็บอื่นแล้ว
+    const now = Date.now(), idle = now - last(), lim = limit();
+    if (idle >= lim) { logout(false, 'idle'); return; }
+    if (idle >= lim - WARN_MS) showWarn(Math.max(1, Math.ceil((lim - idle) / 1000))); else hideWarn();
+    // ยังใช้งานอยู่แต่นานแล้วไม่ได้คุยกับเซิร์ฟเวอร์ -> ต่ออายุเซสชัน
+    if (last() > serverAt() && now - serverAt() >= PING_MS) ping();
+  }
+
+  function start() {
+    if (started) return;
+    started = true; mem = 0; touch();
+    ['mousemove', 'mousedown', 'keydown', 'wheel', 'scroll', 'touchstart', 'click'].forEach((e) => window.addEventListener(e, touch, { passive: true, capture: true }));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); }); // เครื่องหลับ/สลับแท็บ แล้วกลับมา ตรวจทันที
+    timer = setInterval(tick, TICK_MS);
+  }
+  return { start, tick, touch, _state: () => ({ warn: !!warn, mem, lastPing }) };
+})();

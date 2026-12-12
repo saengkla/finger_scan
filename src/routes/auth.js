@@ -79,7 +79,7 @@ const isAllowed = (row) => {
 };
 
 // ---------- token ----------
-const accessToken = (user) => jwt.sign({ typ: 'access', ...user }, cfg.jwtSecret, { expiresIn: cfg.jwtExpires, jwtid: crypto.randomUUID() });
+const accessToken = (user) => auth.sign(user, crypto.randomUUID(), Math.floor(Date.now() / 1000));
 const tempToken = (user) => jwt.sign({ typ: 'mfa', ...user }, cfg.jwtSecret, { expiresIn: '5m' });
 function readTemp(t) {
   try {
@@ -129,12 +129,12 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     console.log(`[auth] ผ่านรหัสผ่าน loginname=${user.username} role=${user.role}`);
     if (!mfaReady) {
       if (cfg.require2fa) return res.status(503).json({ message: 'ระบบ 2FA ยังไม่พร้อมใช้งาน (สร้างตาราง report_2fa ไม่ได้) กรุณาติดต่อผู้ดูแลระบบ' });
-      return res.json({ token: accessToken(user), user });
+      return res.json({ token: accessToken(user), user, idleMinutes: cfg.idleMinutes });
     }
     const rec = await get2fa(user.username);
     if (rec && rec.enabled) return res.json({ step: 'verify', tempToken: tempToken(user) });
     if (cfg.require2fa) return res.json({ step: 'setup', tempToken: tempToken(user) });
-    res.json({ token: accessToken(user), user });
+    res.json({ token: accessToken(user), user, idleMinutes: cfg.idleMinutes });
   } catch (e) { next(e); }
 });
 
@@ -163,7 +163,7 @@ router.post('/2fa/enable', mfaLimiter, async (req, res, next) => {
     if (step === null || !(await consumeStep(t.username, step))) return res.status(401).json({ message: 'รหัสไม่ถูกต้อง ตรวจสอบเวลาในโทรศัพท์แล้วลองใหม่' });
     await pool.query('UPDATE report_2fa SET enabled = 1 WHERE loginname = ?', [t.username]);
     const user = { username: t.username, name: t.name, role: t.role };
-    res.json({ token: accessToken(user), user });
+    res.json({ token: accessToken(user), user, idleMinutes: cfg.idleMinutes });
   } catch (e) { next(e); }
 });
 
@@ -176,7 +176,7 @@ router.post('/2fa/verify', mfaLimiter, async (req, res, next) => {
     const step = matchStep(rec, req.body.code);
     if (step === null || !(await consumeStep(t.username, step))) return res.status(401).json({ message: 'รหัสไม่ถูกต้องหรือถูกใช้ไปแล้ว รอรหัสใหม่แล้วลองอีกครั้ง' });
     const user = { username: t.username, name: t.name, role: t.role };
-    res.json({ token: accessToken(user), user });
+    res.json({ token: accessToken(user), user, idleMinutes: cfg.idleMinutes });
   } catch (e) { next(e); }
 });
 
@@ -191,6 +191,9 @@ router.post('/2fa/reset', auth, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// ต่ออายุเซสชัน (หน้าเว็บเรียกเป็นระยะเมื่อผู้ใช้ยังใช้งานอยู่แต่ไม่ได้เรียกข้อมูล) — token ใหม่ส่งกลับใน header X-Access-Token
+router.post('/ping', auth, (req, res) => res.json({ ok: true, idleMinutes: cfg.idleMinutes }));
+
 router.post('/logout', auth, (req, res) => { auth.revoke(req.user); res.json({ ok: true }); });
 
 router.get('/me', auth, async (req, res, next) => {
@@ -198,7 +201,7 @@ router.get('/me', auth, async (req, res, next) => {
     const s = await access.getScope(req.user);
     const names = new Map((await pool.query("SELECT dprtmcode AS c, dprtmname AS n FROM psn_dprtm"))[0].map((x) => [String(x.c), x.n]));
     const nm = (c) => ({ code: c, name: names.get(c) || c });
-    res.json({ adminConfigured: await access.adminConfigured(), user: { ...req.user, role: s.role }, scope: { kind: s.kind, all: s.all, isDefault: s.isDefault, depts: s.depts.map(nm), own: s.own.map(nm), found: s.pcodes.length > 0 } });
+    res.json({ idleMinutes: cfg.idleMinutes, adminConfigured: await access.adminConfigured(), user: { ...req.user, role: s.role }, scope: { kind: s.kind, all: s.all, isDefault: s.isDefault, depts: s.depts.map(nm), own: s.own.map(nm), found: s.pcodes.length > 0 } });
   } catch (e) { next(e); }
 });
 
