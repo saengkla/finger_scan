@@ -19,7 +19,7 @@ function thaiTitle(type, value) {
 // รายละเอียดเวรของวัน เช่น "เวรบ่าย 17:09:00 สาย" / "ออกเวรดึก 07:58:00"
 const dutyList = (r) => (r.duties || []).map((d) => (d.kind === 'in'
   ? `${d.shiftName} ${d.time} ${d.statusText}${d.continued ? ' (ต่อเวร)' : ''}`
-  : `ออก${d.shiftName} ${d.time}`));
+  : d.kind === 'other' ? `สแกนอื่น/On-call ${d.time}` : `ออก${d.shiftName} ${d.time}${d.implied ? ' (ต่อเวร ไม่มีสแกนส่งเวร)' : ''}`));
 const toLine = (r, i, sep = ' | ') => [i + 1, r.pcode, r.fullName, r.dprtmname, thaiDate(r.scanDate), r.dayTypeText || '', r.firstIn || '-', r.lastOut || '-', r.scanCount, r.statusText || '-', dutyList(r).join(sep), r.scanTimes.join(', ')];
 
 // กันสูตรใน Excel (CSV injection)

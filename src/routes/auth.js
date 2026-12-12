@@ -8,6 +8,7 @@ const pool = require('../db');
 const hosxp = require('../hosxpDb');
 const cfg = require('../config');
 const auth = require('../middleware/auth');
+const access = require('../services/access');
 
 authenticator.options = { window: 1, step: 30, digits: 6 }; // ยอมให้นาฬิกาคลาดเคลื่อน ±30 วินาที
 let mfaReady = false;
@@ -123,8 +124,9 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     const user = {
       username: row.loginname,
       name: String(row.name || row.loginname).trim(),
-      role: cfg.adminLogins.includes(String(row.loginname).toLowerCase()) ? 'admin' : 'viewer',
+      role: (await access.getScope({ username: row.loginname })).role,
     };
+    console.log(`[auth] ผ่านรหัสผ่าน loginname=${user.username} role=${user.role}`);
     if (!mfaReady) {
       if (cfg.require2fa) return res.status(503).json({ message: 'ระบบ 2FA ยังไม่พร้อมใช้งาน (สร้างตาราง report_2fa ไม่ได้) กรุณาติดต่อผู้ดูแลระบบ' });
       return res.json({ token: accessToken(user), user });
@@ -181,7 +183,7 @@ router.post('/2fa/verify', mfaLimiter, async (req, res, next) => {
 // ผู้ดูแล (ADMIN_LOGINS) รีเซ็ต 2FA ให้ผู้ใช้ที่เปลี่ยนเครื่อง/ทำโทรศัพท์หาย
 router.post('/2fa/reset', auth, async (req, res, next) => {
   try {
-    if (req.user.role !== 'admin') return res.status(403).json({ message: 'เฉพาะผู้ดูแลระบบเท่านั้น' });
+    if ((await access.getScope(req.user)).role !== 'admin') return res.status(403).json({ message: 'เฉพาะผู้ดูแลระบบเท่านั้น' });
     const loginname = String((req.body || {}).loginname || '').trim();
     if (!loginname) return res.status(400).json({ message: 'ระบุ loginname' });
     const [r] = await pool.query('DELETE FROM report_2fa WHERE loginname = ?', [loginname]);
@@ -191,6 +193,13 @@ router.post('/2fa/reset', auth, async (req, res, next) => {
 
 router.post('/logout', auth, (req, res) => { auth.revoke(req.user); res.json({ ok: true }); });
 
-router.get('/me', auth, (req, res) => res.json({ user: req.user }));
+router.get('/me', auth, async (req, res, next) => {
+  try {
+    const s = await access.getScope(req.user);
+    const names = new Map((await pool.query("SELECT dprtmcode AS c, dprtmname AS n FROM psn_dprtm"))[0].map((x) => [String(x.c), x.n]));
+    const nm = (c) => ({ code: c, name: names.get(c) || c });
+    res.json({ adminConfigured: await access.adminConfigured(), user: { ...req.user, role: s.role }, scope: { kind: s.kind, all: s.all, isDefault: s.isDefault, depts: s.depts.map(nm), own: s.own.map(nm), found: s.pcodes.length > 0 } });
+  } catch (e) { next(e); }
+});
 
 module.exports = { router, initMfa };

@@ -6,13 +6,13 @@
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <script>tailwind.config = { corePlugins: { preflight: false } }</script>
-<link href="/css/app.css" rel="stylesheet"><title>ภาพรวม | รายงานสแกนลายนิ้วมือ โรงพยาบาลสิรินธร</title>
+<link href="/css/app.css" rel="stylesheet"><title>ภาพรวม | รายงานลงเวลา</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script></head>
 <body>
 <div id="nav"></div>
 <main class="container-xl py-4">
   <div class="d-print-none">
-    <h1 class="h3 page-title mb-3">Dashboard Finger Scan</h1>
+    <h1 class="h3 page-title mb-3">ภาพรวมการลงเวลา: ทันเวลา เทียบกับ สาย</h1>
     <form id="filters" class="panel p-3 mb-3" autocomplete="off">
       <div class="row g-3 align-items-end">
         <div class="col-12 col-lg-4">
@@ -47,7 +47,7 @@
   </div>
 
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-    <div><div class="h5 mb-0 page-title" id="title">กำลังโหลด...</div><div class="text-secondary small" id="scopeNote"></div></div>
+    <div><div class="h5 mb-0 page-title" id="title">กำลังโหลด...</div><div class="text-secondary small" id="scopeNote"></div><div id="accessNote" class="small"></div></div>
     <a id="toReport" class="btn-report d-print-none order-lg-last" href="/report.html">
       <i class="bi bi-file-earmark-bar-graph-fill"></i>
       <span><b>ออกรายงาน</b><small>ดูละเอียด · CSV · Excel · พิมพ์</small></span>
@@ -97,6 +97,7 @@
     <div id="peopleTools" class="p-3 pb-0 d-none d-print-none">
       <div class="input-group" style="max-width:360px"><span class="input-group-text"><i class="bi bi-search"></i></span>
         <input id="pq" class="form-control" placeholder="ค้นหาชื่อ / รหัส / หน่วยงาน"></div>
+      <div id="peopleNote" class="small text-secondary mt-1"></div>
     </div>
     <div class="table-responsive">
       <table class="table report-table table-hover align-middle">

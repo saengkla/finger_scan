@@ -32,6 +32,9 @@ module.exports = {
   allowedLogins: list(process.env.ALLOWED_LOGINS).map((s) => s.toLowerCase()),
   allowedGroups: list(process.env.ALLOWED_GROUPS).map((s) => s.toLowerCase()),
   adminLogins: list(process.env.ADMIN_LOGINS).map((s) => s.toLowerCase()),
+  supervisorLogins: list(process.env.SUPERVISOR_LOGINS).map((s) => s.toLowerCase()),
+  // วิธีหาหน่วยงานของผู้ใช้อัตโนมัติ: cid = opduser.cid ตรงกับ p_psn.pop_id | loginname = opduser.loginname ตรงกับ p_psn.pcode
+  ownDeptBy: list(process.env.OWN_DEPT_BY || 'cid,loginname').filter((x) => ['cid', 'loginname'].includes(x)),
   // 2FA
   require2fa: bool(process.env.REQUIRE_2FA, true),
   totpIssuer: process.env.TOTP_ISSUER || 'Attendance Report',

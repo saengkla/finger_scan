@@ -5,6 +5,8 @@ const compression = require('compression');
 const cfg = require('./config');
 const pool = require('./db');
 const auth = require('./middleware/auth');
+const withScope = require('./middleware/scope');
+const access = require('./services/access');
 const { router: authRouter, initMfa } = require('./routes/auth');
 
 if (process.env.NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 24)) {
@@ -23,10 +25,11 @@ app.get('/api/health', async (req, res) => {
 });
 
 app.use('/api/auth', authRouter);
-app.use('/api/dashboard', auth, require('./routes/dashboard'));
-app.use('/api/report', auth, require('./routes/report'));
-app.use('/api/staff', auth, require('./routes/staff'));
-app.use('/api', auth, require('./routes/meta'));
+app.use('/api/admin', auth, require('./routes/admin'));
+app.use('/api/dashboard', auth, withScope.lenient, require('./routes/dashboard'));
+app.use('/api/report', auth, withScope, require('./routes/report'));
+app.use('/api/staff', auth, withScope, require('./routes/staff'));
+app.use('/api', auth, withScope, require('./routes/meta'));
 
 app.use('/api', (req, res) => res.status(404).json({ message: 'ไม่พบ API ที่เรียก' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
@@ -37,6 +40,12 @@ app.use((err, req, res, next) => {
   res.status(500).json({ message: 'เกิดข้อผิดพลาดในระบบ กรุณาลองใหม่อีกครั้ง' });
 });
 
-initMfa().finally(() =>
-  app.listen(cfg.port, () => console.log(`Attendance Report running on http://0.0.0.0:${cfg.port}`))
+Promise.all([initMfa(), access.init()]).finally(() =>
+  app.listen(cfg.port, async () => {
+    console.log(`Attendance Report running on http://0.0.0.0:${cfg.port}`);
+    try {
+      if (!(await access.adminConfigured()))
+        console.warn('[access] ⚠ ยังไม่มีผู้ดูแลระบบ (Admin) จึงเข้าหน้า “ตั้งค่าสิทธิ์” ไม่ได้ — ตั้ง ADMIN_LOGINS=<loginname> ใน .env แล้วรัน docker compose up -d --force-recreate หรือรัน: docker compose exec app node scripts/make-admin.js <loginname>');
+    } catch { /* ไม่ขัดการเริ่มระบบ */ }
+  })
 );

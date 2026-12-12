@@ -8,7 +8,8 @@ router.get('/departments', async (req, res, next) => {
       `SELECT dprtmcode AS code, dprtmname AS name FROM psn_dprtm
        WHERE dprtmname IS NOT NULL AND dprtmname <> '' ORDER BY dprtmname`
     );
-    res.json(rows);
+    const sc = req.scope, allow = sc.all ? null : sc.depts;
+    res.json(allow ? rows.filter((r) => allow.includes(String(r.code))) : rows);
   } catch (e) { next(e); }
 });
 

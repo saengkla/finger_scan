@@ -21,6 +21,10 @@ router.get('/:pcode', async (req, res, next) => {
        WHERE p.pcode = ? LIMIT 1`, [pcode]);
     if (!info) return res.status(404).json({ message: 'ไม่พบเจ้าหน้าที่รหัสนี้' });
 
+    const sc = req.scope;
+    if (!sc.all && !sc.depts.includes(String(info.dprtmcode)))
+      return res.status(403).json({ message: 'ไม่มีสิทธิ์ดูข้อมูลเจ้าหน้าที่นอกหน่วยงานของคุณ (หรือหน่วยงานที่ได้รับสิทธิ์)' });
+
     const days = await svc.getAllRows({ range: { from, to }, pcode });
     res.json({
       staff: {

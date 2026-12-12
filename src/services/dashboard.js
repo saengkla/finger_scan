@@ -43,10 +43,15 @@ const SHIFT_ORDER = ['morning', 'afternoon', 'night'];
  * dayType: official = เฉพาะวันราชการ (ค่าเริ่มต้น, ใช้คิดเงิน) | off = วันหยุด/นอกเวลาราชการ | all = ทุกวัน
  * รายปีประมวลผลทีละเดือนเพื่อไม่ให้เกินเพดาน 200,000 แถวต่อครั้ง
  */
-async function aggregate({ type, value, dayType }) {
-  const key = `${type}|${value}|${dayType}`;
+async function aggregate({ type, value, dayType, scopeDepts = null, peopleDepts = null, scopeKind = 'all' }) {
+  // ผลรวม (กราฟ/ตัวเลข) แคชแบบรวม แต่รายการรายบุคคลถูกกรองตามหน่วยงานของผู้ขอทุกครั้ง ไม่ปล่อยข้อมูลหน่วยงานอื่น
+  const finish = (d) => {
+    const ok = peopleDepts ? new Set(peopleDepts.map(String)) : null;
+    return { ...d, scopeKind, peopleScoped: !!ok, people: ok ? d.people.filter((p) => ok.has(String(p.dprtmcode))) : d.people };
+  };
+  const key = `${type}|${value}|${dayType}|${scopeDepts ? [...scopeDepts].sort().join(',') : '*'}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.t < CACHE_MS) return hit.data;
+  if (hit && Date.now() - hit.t < CACHE_MS) return finish(hit.data);
 
   const range = svc.getRange(type, value);
   const ranges = type === 'year' || type === 'range' ? monthChunks(range) : [range];
@@ -60,7 +65,7 @@ async function aggregate({ type, value, dayType }) {
   let truncated = false;
 
   for (const rg of ranges) {
-    const rows = await svc.getAllRows({ range: rg });
+    const rows = await svc.getAllRows({ range: rg, scopeDepts });
     if (rows.length >= 200000) truncated = true;
     for (const r of rows) {
       staffAll.add(r.pcode);
@@ -74,7 +79,7 @@ async function aggregate({ type, value, dayType }) {
       d.staffSet.add(r.pcode); add(d, r);
 
       let p = people.get(r.pcode);
-      if (!p) people.set(r.pcode, (p = { pcode: r.pcode, fullName: r.fullName, dprtmname: r.dprtmname, ...blank() }));
+      if (!p) people.set(r.pcode, (p = { pcode: r.pcode, fullName: r.fullName, dprtmcode: r.dprtmcode, dprtmname: r.dprtmname, ...blank() }));
       add(p, r);
 
       for (const dd of r.duties || []) { // แยกตามเวร: นับเฉพาะการเข้าเวร (รวมต่อเวร)
@@ -98,7 +103,9 @@ async function aggregate({ type, value, dayType }) {
     const holiday = (await getHolidays(value, value))[value] || null;
     dayInfo = { dayType: dayTypeOf(value, holiday), holiday };
     if (dayInfo.dayType === 'official') {
-      const [[a]] = await pool.query(`SELECT COUNT(*) AS n FROM p_psn p WHERE ${cfg.activeSql}`);
+      const [[a]] = scopeDepts
+        ? await pool.query(`SELECT COUNT(*) AS n FROM p_psn p WHERE ${cfg.activeSql} AND p.dprtmcode IN (?)`, [scopeDepts.length ? scopeDepts : ['']])
+        : await pool.query(`SELECT COUNT(*) AS n FROM p_psn p WHERE ${cfg.activeSql}`);
       notScanned = Math.max(0, Number(a.n) - staffAll.size);
     }
   }
@@ -117,7 +124,7 @@ async function aggregate({ type, value, dayType }) {
   };
   if (cache.size > 50) cache.clear();
   cache.set(key, { t: Date.now(), data });
-  return data;
+  return finish(data);
 }
 
 module.exports = { aggregate };

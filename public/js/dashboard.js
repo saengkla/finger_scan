@@ -122,19 +122,20 @@ if (requireAuth()) {
     $('peopleTools').classList.toggle('d-none', tab !== 'people');
     $('pagerBox').classList.toggle('d-none', tab !== 'people');
     $('tfoot').innerHTML = '';
-    const empty = (n) => `<tr><td colspan="${n}" class="empty">ไม่มีข้อมูล</td></tr>`;
+    const empty = (n) => `<tr><td colspan="${n}" class="empty">${tab === 'people' && d.peopleScoped ? 'ไม่มีข้อมูลบุคลากรในหน่วยงานของคุณในช่วงที่เลือก' : 'ไม่มีข้อมูล'}</td></tr>`;
 
     if (tab === 'people') {
       const q = state.q.toLowerCase();
       const list = d.people.filter((p) => !q || `${p.pcode} ${p.fullName} ${p.dprtmname}`.toLowerCase().includes(q));
       const size = 25, pages = Math.max(1, Math.ceil(list.length / size));
       state.page = Math.min(state.page, pages);
+      $('peopleNote').textContent = d.peopleScoped ? 'แสดงเฉพาะบุคลากรในหน่วยงานที่คุณมีสิทธิ์ดู — รายบุคคลของหน่วยงานอื่นดูได้เฉพาะ Admin / Supervisor หรือผู้ที่ได้รับสิทธิ์ (กราฟและตัวเลขรวมแสดงทั้งหมด)' : '';
       const off = (state.page - 1) * size;
       $('thead').innerHTML = `<tr><th class="text-center">#</th><th>รหัส</th><th>ชื่อ-นามสกุล</th><th>หน่วยงาน</th><th class="text-end">วัน</th>${numHead}</tr>`;
       $('tbody').innerHTML = list.slice(off, off + size).map((p, i) => `<tr class="clickable" data-pcode="${esc(p.pcode)}">
         <td class="text-center text-secondary num">${off + i + 1}</td><td class="num">${esc(p.pcode)}</td><td class="fw-medium">${esc(p.fullName)}</td>
         <td>${esc(p.dprtmname)}</td><td class="text-end num">${nf(p.records)}</td>${nums(p)}</tr>`).join('') || empty(12);
-      $('pageInfo').textContent = list.length ? `แสดง ${nf(off + 1)}–${nf(Math.min(off + size, list.length))} จาก ${nf(list.length)} คน (เรียงตามจำนวนครั้งที่สาย)` : '';
+      $('pageInfo').textContent = list.length ? `แสดง ${nf(off + 1)}–${nf(Math.min(off + size, list.length))} จาก ${nf(list.length)} คน${d.peopleScoped ? '' : ' (เรียงตามจำนวนครั้งที่สาย)'}` : '';
       renderPager(state.page, pages);
       return;
     }

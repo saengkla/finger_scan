@@ -19,6 +19,7 @@
  *       ถ้ามีสแกนถัดไปใกล้เวลาเลิกของเวรถัดไป (-30 ถึง +45 นาที) = "ต่อเวร"
  *         (ออกเวรเดิมและเข้าเวรถัดไปทันที เช่น บ่ายต่อดึก ประเมินเป็นการเข้าเวรถัดไป)
  *       มิฉะนั้น = "ออกเวร" ไม่ประเมิน (จึงไม่ถูกนับว่าสาย)
+ *   - ต่อเวรโดยไม่มีสแกนส่งเวร: เช้าต่อบ่ายออกราว 24:00, บ่ายต่อดึกออกราว 08:00 ถือเป็น "ออกเวร" (ระบุว่าไม่มีสแกนส่งเวร)
  *   - เวรที่เปิดค้างและไม่มีการสแกนออก จะถูกปิดเมื่อเลยเวลาเลิก +4 ชั่วโมง (สแกนถัดไปจึงนับเป็นการเข้าเวรใหม่)
  */
 const H = 3600, M = 60, LEN = 8 * H;
@@ -33,6 +34,8 @@ const DEF = { morning: { start: 8 * H, next: 'afternoon' }, afternoon: { start: 
 const STATUS_TEXT = { ontime: 'ทันเวลา', late: 'สาย', exit: 'ไม่ประเมิน (ออกเวร)' };
 const SHIFT_NAME = Object.fromEntries(SHIFTS.map((s) => [s.code, s.name]));
 
+// ต่อเวรโดยไม่สแกนตอนส่งเวร (สแกนแค่เข้าและออกสุดท้าย) รองรับเฉพาะ เช้าต่อบ่าย และ บ่ายต่อดึก
+const IMPLIED_CHAIN = { morning: 'afternoon', afternoon: 'night' };
 const EXIT_BEFORE = 60 * M, EXIT_AFTER = 4 * H, HAND_BEFORE = 30 * M, HAND_AFTER = 45 * M;
 
 const toSec = (t) => {
@@ -56,12 +59,20 @@ function instanceEnd(shift, e) {
  * events เรียงตามเวลา: [{ t, sec }] -> คืน [{ role: 'in'|'out'|'mid', shift, status, continued }]
  */
 function segment(ev) {
-  const res = ev.map(() => ({ role: 'mid', shift: null, status: null, continued: false }));
+  const res = ev.map(() => ({ role: 'mid', shift: null, status: null, continued: false, implied: false }));
   let open = null; // { shift, end }
   for (let i = 0; i < ev.length; i++) {
     const e = ev[i], r = res[i];
     if (open) {
-      if (e.t > open.end + EXIT_AFTER) open = null; // เวรค้างโดยไม่มีสแกนออก
+      if (e.t > open.end + EXIT_AFTER) {
+        // เลยเวลาออกเวรแรกไปแล้ว: ถ้าตรงกับเวลาเลิกของ "เวรที่ต่อกัน" (เช่น เข้าบ่าย 15:55 ออก 08:30 หลังดึก)
+        // ให้ถือเป็นการออกเวรหลังต่อเวร ไม่ใช่การเข้าเวรใหม่ (ไม่งั้นจะถูกนับว่า "สายเวรเช้า")
+        const nxt = IMPLIED_CHAIN[open.shift], end2 = open.end + LEN;
+        if (nxt && e.t >= end2 - EXIT_BEFORE && e.t <= end2 + EXIT_AFTER) {
+          Object.assign(r, { role: 'out', shift: nxt, implied: true }); open = null; continue;
+        }
+        open = null; // เวรค้างโดยไม่มีสแกนออก
+      }
       else if (e.t < open.end - EXIT_BEFORE) { r.shift = open.shift; continue; } // สแกนกลางเวร
       else {
         const nextShift = DEF[open.shift].next;
@@ -81,4 +92,23 @@ function segment(ev) {
   return res;
 }
 
-module.exports = { segment, classifyArrival, STATUS_TEXT, SHIFT_NAME, toSec };
+/**
+ * โหมด office (แพทย์ / เวลาราชการ) — ตั้งค่าต่อหน่วยงานในหน้า “ตั้งค่าสิทธิ์”
+ *   ประเมิน "การสแกนเข้างานเช้า" ครั้งเดียวต่อวัน = สแกนแรกในช่วง 06:30–14:29
+ *     ทันเวลาถ้าไม่เกิน 08:15:59 · สายถ้าหลังจากนั้น (เช่น 09:33, 12:06 = สายเวรเช้า)
+ *   การสแกนอื่นทั้งหมดของวัน (ก่อน 06:30, หลังสแกนเข้างานแล้ว, หรือหลัง 14:30 เช่น 17:15, 19:31)
+ *   ถือเป็นการสแกนอื่น/On-call ไม่ประเมิน — แพทย์ที่เข้า-ออกเวลา On-call จะไม่ถูกนับว่าสาย
+ */
+const OFFICE_FROM = 6 * H + 30 * M, OFFICE_TO = 14 * H + 30 * M, OFFICE_ONTIME_END = 8 * H + 16 * M;
+function officeDuties(events) {
+  let arrived = false;
+  return events.map((e) => {
+    if (!arrived && e.sec >= OFFICE_FROM && e.sec < OFFICE_TO) {
+      arrived = true;
+      return { time: e.time, kind: 'in', shift: 'morning', status: e.sec < OFFICE_ONTIME_END ? 'ontime' : 'late', continued: false };
+    }
+    return { time: e.time, kind: 'other', shift: null, status: null, continued: false };
+  });
+}
+
+module.exports = { officeDuties, segment, classifyArrival, STATUS_TEXT, SHIFT_NAME, toSec };

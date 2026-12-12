@@ -42,17 +42,25 @@ const FROM = `FROM psn_checkinout c
 
 const FULLNAME = `CONCAT(IFNULL(p.pname,''), IFNULL(p.fname,''), ' ', IFNULL(p.lname,''))`;
 
-const SELECT = `SELECT p.pcode, ${FULLNAME} AS full_name, d.dprtmcode, d.dprtmname,
+const SELECT = `SELECT p.pcode, p.positioncode, ${FULLNAME} AS full_name, d.dprtmcode, d.dprtmname,
   ${D} AS scan_date, MIN(${T}) AS first_in, MAX(${T}) AS last_out, COUNT(*) AS scan_count,
   GROUP_CONCAT(${T} ORDER BY ${T} SEPARATOR ',') AS scan_times`;
 
-const GROUP = `GROUP BY p.pcode, p.pname, p.fname, p.lname, d.dprtmcode, d.dprtmname, ${D}`;
+const GROUP = `GROUP BY p.pcode, p.positioncode, p.pname, p.fname, p.lname, d.dprtmcode, d.dprtmname, ${D}`;
 const ORDER = `ORDER BY scan_date, d.dprtmname, p.pcode`;
 
-function where(range, { dept, q, pcode }) {
+function where(range, { dept, q, pcode, scopeDepts, scopePcodes }) {
   const params = [toDb(range.from), toDb(range.to)];
   let sql = `${D} BETWEEN ? AND ?`;
   if (pcode) { sql += ' AND p.pcode = ?'; params.push(pcode); }
+  if (scopePcodes) { // ผู้ใช้ทั่วไป (ไม่ได้ตั้งสิทธิ์): เห็นเฉพาะข้อมูลของตนเอง
+    if (!scopePcodes.length) sql += ' AND 1=0';
+    else { sql += ' AND p.pcode IN (?)'; params.push(scopePcodes); }
+  }
+  if (scopeDepts) { // จำกัดตามสิทธิ์ (null = เห็นทุกหน่วยงาน)
+    if (!scopeDepts.length || (dept && !scopeDepts.includes(String(dept)))) sql += ' AND 1=0';
+    else if (!dept) { sql += ' AND p.dprtmcode IN (?)'; params.push(scopeDepts); }
+  }
   if (dept) { sql += ' AND p.dprtmcode = ?'; params.push(dept); }
   if (q) {
     const like = `%${q}%`;
@@ -85,6 +93,7 @@ function mapRow(r) {
   const count = Number(r.scan_count);
   return {
     pcode: r.pcode,
+    positioncode: r.positioncode,
     fullName: (r.full_name || '').trim(),
     dprtmcode: r.dprtmcode,
     dprtmname: r.dprtmname || '-',
@@ -114,7 +123,7 @@ async function getReport(o) {
   const summary = { staff: Number(s.staff), scans: Number(s.scans), records: total };
   if (o.counts) { // นับทันเวลา/สายทั้งช่วง (ข้ามถ้าข้อมูลเยอะเกิน 20,000 รายการ)
     if (total <= 20000) {
-      const all = await getAllRows({ range, dept: o.dept, q: o.q, dayType: o.dayType });
+      const all = await getAllRows({ range, dept: o.dept, q: o.q, dayType: o.dayType, scopeDepts: o.scopeDepts, scopePcodes: o.scopePcodes });
       const c = (official, st) => all.filter((r) => r.isOfficial === official && r.status === st).length;
       // ontime/late = นับเฉพาะวันราชการ (ใช้คิดเงิน) | offOntime/offLate = วันหยุด/นอกเวลาราชการ (แยกต่างหาก)
       summary.ontime = c(true, 'ontime'); summary.late = c(true, 'late');
@@ -130,8 +139,8 @@ async function getReport(o) {
 }
 
 // ดึงทั้งหมด (ใช้กับ Export / Print / หน้ารายละเอียด) จำกัดสูงสุด 200,000 แถว
-async function getAllRows({ range, dept, q, pcode, dayType }) {
-  const w = await buildWhere(range, { dept, q, pcode, dayType });
+async function getAllRows({ range, dept, q, pcode, dayType, scopeDepts, scopePcodes }) {
+  const w = await buildWhere(range, { dept, q, pcode, dayType, scopeDepts, scopePcodes });
   const [rows] = await pool.query(`${SELECT} ${FROM} WHERE ${w.sql} ${GROUP} ${ORDER} LIMIT 200000`, w.params);
   return enrich(rows.map(mapRow));
 }

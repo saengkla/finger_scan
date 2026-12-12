@@ -76,9 +76,11 @@ function renderNav(active) {
   document.getElementById('nav').innerHTML = `
   <nav class="navbar navbar-expand-md navbar-dark app-nav d-print-none">
     <div class="container-xl">
-      <a class="navbar-brand fw-semibold" href="/index.html"><i class="bi bi-fingerprint me-2"></i>รายงานสแกนลายนิ้วมือลงเวลา โรงพยาบาลสิรินธร</a>
+      <a class="navbar-brand fw-semibold" href="/index.html"><i class="bi bi-fingerprint me-2"></i>รายงานลงเวลา</a>
       <div class="d-flex align-items-center gap-2 ms-auto order-md-last">
         <span class="text-white small d-none d-lg-inline"><i class="bi bi-person-circle me-1"></i>${esc(u.name || u.username || '')}</span>
+        <span class="badge ${u.role === 'admin' ? 'text-bg-warning' : u.role === 'supervisor' ? 'text-bg-info' : 'text-bg-secondary'} fw-normal d-none d-sm-inline" title="${esc(u.username || '')}">${esc(({ admin: 'Admin', supervisor: 'Supervisor' })[u.role] || 'ผู้ใช้ทั่วไป')}</span>
+        ${u.role === 'admin' ? '<a href="/admin.html" class="btn btn-warning btn-sm fw-semibold text-nowrap" title="ตั้งค่าสิทธิ์และรูปแบบการประเมิน"><i class="bi bi-gear-fill me-1"></i>ตั้งค่า</a>' : ''}
         <button id="btnLogout" type="button" class="btn btn-light btn-sm fw-semibold btn-logout"><i class="bi bi-box-arrow-right me-1"></i>ออกจากระบบ</button>
       </div>
       <button class="navbar-toggler ms-2" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu" aria-label="เมนู"><span class="navbar-toggler-icon"></span></button>
@@ -86,11 +88,41 @@ function renderNav(active) {
         <ul class="navbar-nav me-auto">
           ${link('dashboard', '/index.html', 'bi-speedometer2', 'ภาพรวม')}
           ${link('report', '/report.html', 'bi-file-earmark-bar-graph-fill', 'ออกรายงาน', true)}
+          ${u.role === 'admin' ? link('admin', '/admin.html', 'bi-shield-lock-fill', 'ตั้งค่าสิทธิ์') : ''}
         </ul>
       </div>
     </div>
   </nav>`;
   document.getElementById('btnLogout').onclick = () => logout();
+  refreshMe(active);
+}
+
+// ตรวจสิทธิ์ล่าสุดจากเซิร์ฟเวอร์ (บทบาทอาจถูก Admin เปลี่ยน) และแสดงขอบเขตข้อมูลที่ผู้ใช้เห็นได้
+const ROLE_LABEL = { admin: 'ผู้ดูแลระบบ', supervisor: 'Supervisor', viewer: 'ผู้ใช้ทั่วไป' };
+let meLoaded = false;
+async function refreshMe(active) {
+  if (meLoaded) return;
+  meLoaded = true;
+  try {
+    const res = await api('/auth/me', { raw: true });
+    if (res.status === 401) { Auth.clear(); location.replace('/login.html'); return; }
+    const me = await res.json();
+    const old = Auth.user || {};
+    if (me.user.role !== old.role) { localStorage.setItem('user', JSON.stringify({ ...old, role: me.user.role })); renderNav(active); }
+    const el = document.getElementById('accessNote');
+    if (el && me.adminConfigured === false) el.insertAdjacentHTML('beforebegin', '<div class="alert alert-warning py-2 small"><i class="bi bi-exclamation-triangle me-1"></i>ระบบยังไม่มีผู้ดูแลระบบ (Admin) จึงยังตั้งค่าสิทธิ์ไม่ได้ — ให้ผู้ดูแลเซิร์ฟเวอร์ตั้ง <code>ADMIN_LOGINS</code> ใน .env หรือรัน <code>node scripts/make-admin.js &lt;loginname&gt;</code> (ดู README)</div>');
+    if (el) {
+      const s = me.scope, isDashboard = location.pathname.endsWith('index.html') || location.pathname === '/';
+      const none = s.kind === 'dept' && !s.depts.length;
+      el.className = 'small ' + (none ? 'text-danger fw-semibold' : 'text-secondary');
+      el.innerHTML = '<i class="bi bi-shield-check me-1"></i>' + (
+        s.kind === 'all' ? `ขอบเขตข้อมูล: <b>ทุกหน่วยงาน</b> (${ROLE_LABEL[me.user.role]})`
+        : none ? (s.isDefault
+            ? 'ไม่พบหน่วยงานของคุณ (เลขบัตรประชาชนใน HOSxP ไม่ตรงกับข้อมูลบุคลากร) จึงไม่มีรายการให้แสดง กรุณาติดต่อผู้ดูแลระบบ — กราฟภาพรวมยังดูได้'
+            : 'บัญชีของคุณถูกกำหนดสิทธิ์แต่ยังไม่มีหน่วยงานที่ดูข้อมูลได้ กรุณาติดต่อผู้ดูแลระบบ')
+        : `ขอบเขตรายบุคคล: <b>${esc(s.depts.map((d) => d.name).join(', '))}</b>${s.isDefault ? ' (หน่วยงานของคุณ)' : ''}${isDashboard ? ' · กราฟและตัวเลขภาพรวมแสดงทั้งหมด' : ' · หน้าภาพรวมดูกราฟรวมได้ทั้งหมด'}`);
+    }
+  } catch { /* แสดงหน้าต่อได้ แม้ตรวจสิทธิ์ไม่สำเร็จ */ }
 }
 
 const timeChips = (times) => (times || []).map((t) => `<span class="t-chip time">${esc(t.slice(0, 8))}</span>`).join('');
@@ -99,7 +131,8 @@ const debounce = (fn, ms = 400) => { let t; return (...a) => { clearTimeout(t); 
 // รายการเวรของวัน: เข้าเวร (ทันเวลา = สีเขียว / สาย = สีแดง), ต่อเวร, ออกเวร (ไม่ประเมิน)
 const dutyLines = (x) => (x.duties || []).map((d) => d.kind === 'in'
   ? { cls: 'st-' + d.status, tag: d.statusText, text: `${d.shiftName} ${d.time}${d.continued ? ' (ต่อเวร)' : ''}` }
-  : { cls: 'st-exit', tag: '', text: `ออก${d.shiftName} ${d.time}` });
+  : d.kind === 'other' ? { cls: 'st-exit', tag: '', text: `สแกนอื่น/On-call ${d.time}` }
+  : { cls: 'st-exit', tag: '', text: `ออก${d.shiftName} ${d.time}${d.implied ? ' (ต่อเวร ไม่มีสแกนส่งเวร)' : ''}` });
 const statusHtml = (x) => {
   const lines = dutyLines(x);
   let h = lines.length
